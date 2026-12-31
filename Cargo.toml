@@ -42,7 +42,7 @@ futures-channel = "0.3"
 futures-util = { version = "0.3", default-features = false }
 nix = { version = "0.32.0", features = ["signal", "process"] }
 which = "8.0"
-ksni = { version = "0.3.7", features = ["blocking"] }
+ksni = { version = "0.4.0", features = ["blocking"] }
 
 [target.'cfg(windows)'.dependencies]
 arboard = { version = "3.7", default-features = false }
