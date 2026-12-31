@@ -68,8 +68,6 @@ fn save_download(path: &Path, mut reader: impl Read) -> Result<()> {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
-    // A failed or concurrent download must not expose a partial model or
-    // replace a model another process (or the user) already installed.
     let mut out = tempfile::NamedTempFile::new_in(parent)?;
     if io::copy(&mut reader, &mut out)? == 0 {
         bail!("downloaded model is empty");

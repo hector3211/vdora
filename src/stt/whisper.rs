@@ -43,8 +43,6 @@ impl WhisperService {
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         configure_full_params(&mut params);
         params.set_no_context(true);
-        // Keep Whisper's default `en` for English-only models. Auto-detection
-        // costs an extra encoder pass whose result their decoder cannot use.
         if self.multilingual {
             if language.is_some_and(|language| language.contains('\0')) {
                 return Err(anyhow!("language cannot contain a null byte"));

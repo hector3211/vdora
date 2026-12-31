@@ -16,7 +16,7 @@ use futures_util::StreamExt;
 use gtk::{Orientation, gdk, gio, glib};
 
 use crate::{
-    audio::recorder::{Recorder, RecordingSession, cleanup_stale_recordings},
+    audio::recorder::{RecordingSession, cleanup_stale_recordings},
     config::{AppConfig, LogLevel, PasteMode},
     diagnostics, hotkey,
     insert::{clipboard, paste},
@@ -60,7 +60,6 @@ pub fn build_ui(app: &adw::Application) {
         }
     }
     let state = Rc::new(RefCell::new(AppState::Idle));
-    let recorder = Rc::new(Recorder::new());
     let active_session: Rc<RefCell<Option<RecordingSession>>> = Rc::new(RefCell::new(None));
     let session_on_shutdown = Rc::downgrade(&active_session);
     app.connect_shutdown(move |_| {
@@ -374,7 +373,6 @@ pub fn build_ui(app: &adw::Application) {
         let overlay = overlay.clone();
         let transcription_sender = transcription_sender.clone();
         let config = config.clone();
-        let recorder = recorder.clone();
         let active_session = active_session.clone();
         let elapsed_timer: RefCell<Option<glib::SourceId>> = RefCell::new(None);
         let next_transcription_id = next_transcription_id.clone();
@@ -395,7 +393,7 @@ pub fn build_ui(app: &adw::Application) {
 
             if !currently_recording {
                 error_revealer.set_reveal_child(false);
-                match recorder.start() {
+                match RecordingSession::start() {
                     Ok(session) => {
                         *active_session.borrow_mut() = Some(session);
                         *elapsed_timer.borrow_mut() = Some(start_elapsed_timer(&elapsed_label));
