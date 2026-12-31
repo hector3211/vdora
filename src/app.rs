@@ -1125,11 +1125,11 @@ fn build_settings_page(
     let install = gtk::Button::with_label(if turbo.is_file() {
         "Use Turbo"
     } else {
-        "Download · 1.62 GB"
+        "Download · 547 MB"
     });
     install.set_valign(gtk::Align::Center);
     let default_row = adw::ActionRow::builder()
-        .title("Whisper Large V3 Turbo · Default")
+        .title("Whisper Large V3 Turbo Q5 · Default")
         .subtitle("Multilingual · Transcribes offline on this device.")
         .use_markup(false)
         .build();
@@ -1403,7 +1403,7 @@ fn format_model_status(is_ready: bool) -> &'static str {
     if is_ready {
         "Model status: ready"
     } else {
-        "Model missing · Open Settings to download Turbo or select a local file."
+        "Model missing · Open Settings to download Turbo Q5 or select a local file."
     }
 }
 

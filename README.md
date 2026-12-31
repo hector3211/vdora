@@ -59,10 +59,10 @@ cargo build --release --locked --features vulkan
 Vdora needs a Whisper model. By default it expects:
 
 ```text
-~/.local/share/vdora/models/ggml-large-v3-turbo.bin
+~/.local/share/vdora/models/ggml-large-v3-turbo-q5_0.bin
 ```
 
-New installs default to multilingual **Whisper Large V3 Turbo** (1.62 GB), regardless of hardware. Existing model paths are preserved. In the GUI, open **Settings → Whisper Large V3 Turbo** to download or select Turbo, then save. One-shot mode downloads the missing default on first use. The download comes from Hugging Face; dictation runs locally without an API key or paid service. Leave the language blank for automatic detection with multilingual models.
+New installs default to multilingual **Whisper Large V3 Turbo Q5** (547 MB), regardless of hardware. Existing model paths are preserved. In the GUI, open **Settings → Whisper Large V3 Turbo Q5** to download or select Turbo Q5, then save. One-shot mode downloads the missing default on first use. The download comes from Hugging Face; dictation runs locally without an API key or paid service. Leave the language blank for automatic detection with multilingual models.
 
 **Hardware fit** estimates suitability from the model filename, system RAM, CPU threads and, in Vulkan or CUDA builds, the first NVIDIA GPU's VRAM when `nvidia-smi` is available. It does not measure latency, verify active GPU use or change your selection. Standard builds use CPU. With the CUDA toolkit installed, build NVIDIA support with `cargo build --release --locked --features cuda`.
 

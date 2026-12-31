@@ -6,7 +6,8 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 
-pub const DEFAULT_MODEL_FILE: &str = "ggml-large-v3-turbo.bin";
+pub const DEFAULT_MODEL_FILE: &str = "ggml-large-v3-turbo-q5_0.bin";
+const FULL_MODEL_FILE: &str = "ggml-large-v3-turbo.bin";
 const LEGACY_MODEL_FILE: &str = "ggml-base.en.bin";
 
 pub fn validate_model_path(path: &Path) -> Result<()> {
@@ -42,9 +43,12 @@ pub fn ensure_model(path: &Path) -> Result<()> {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default();
-    if !matches!(file, DEFAULT_MODEL_FILE | LEGACY_MODEL_FILE) {
+    if !matches!(
+        file,
+        DEFAULT_MODEL_FILE | FULL_MODEL_FILE | LEGACY_MODEL_FILE
+    ) {
         bail!(
-            "missing model file at {}. Only Turbo and Base.en are auto-downloaded.",
+            "missing model file at {}. Only Turbo Q5, full Turbo and Base.en are auto-downloaded.",
             path.display()
         );
     }
