@@ -1,221 +1,159 @@
 use std::{
     env, fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, bail};
 use nix::{
     sys::signal::{Signal, kill},
     unistd::Pid,
 };
-use tempfile::{Builder, TempPath};
+use tempfile::{Builder, NamedTempFile};
 
 use super::{MIN_SAMPLES, SAMPLE_RATE};
-
-pub struct Recorder;
-
-impl Recorder {
-    pub fn new() -> Self {
-        Self
-    }
-
-    pub fn start(&self) -> Result<RecordingSession> {
-        let recorder_binary = locate_recorder_binary()?;
-        let temp_file = Builder::new()
-            .prefix("vdora-")
-            .suffix(".wav")
-            .tempfile()
-            .context("failed to allocate temporary recording file")?;
-        let output_path = temp_file.path().to_path_buf();
-        let temp_path = temp_file.into_temp_path();
-
-        let mut cmd = Command::new(recorder_binary);
-        cmd.arg("--rate")
-            .arg(SAMPLE_RATE.to_string())
-            .arg("--channels")
-            .arg("1")
-            .arg("--format")
-            .arg("s16");
-
-        cmd.arg(&output_path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
-
-        let child = cmd.spawn().context("failed to start pw-record")?;
-
-        Ok(RecordingSession(Some(ActiveRecording { child, temp_path })))
-    }
-}
 
 pub struct RecordingSession(Option<ActiveRecording>);
 
 struct ActiveRecording {
     child: Child,
-    temp_path: TempPath,
-}
-
-pub struct RecordedAudio(TempPath);
-
-impl RecordedAudio {
-    pub fn path(&self) -> &std::path::Path {
-        &self.0
-    }
+    recording: NamedTempFile,
 }
 
 impl RecordingSession {
+    pub fn start() -> Result<Self> {
+        let binary =
+            which::which("pw-record").context("pw-record not found. Install PipeWire tools.")?;
+        let runtime = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+        let recording = new_recording(runtime.as_deref())?;
+        let child = Command::new(binary)
+            .arg("--rate")
+            .arg(SAMPLE_RATE.to_string())
+            .args(["--channels", "1", "--format", "s16"])
+            .arg(recording.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .context("failed to start pw-record")?;
+        Ok(Self(Some(ActiveRecording { child, recording })))
+    }
+
     pub fn recorder_pid(&self) -> u32 {
         self.0.as_ref().expect("active recording").child.id()
     }
 
-    pub fn stop(self) -> Result<RecordedAudio> {
-        self.request_stop();
-        self.finish()
-    }
-
     pub fn request_stop(&self) {
-        signal_stop(&self.0.as_ref().expect("active recording").child);
+        let pid = Pid::from_raw(self.recorder_pid() as i32);
+        if let Err(err) = kill(pid, Signal::SIGINT) {
+            tracing::warn!("failed to signal recorder process, continuing wait: {err}");
+        }
     }
 
-    pub fn finish(mut self) -> Result<RecordedAudio> {
-        let ActiveRecording { child, temp_path } = self.0.take().expect("active recording");
-        finish_recording(child, temp_path)
+    pub fn finish(mut self) -> Result<NamedTempFile> {
+        let ActiveRecording { child, recording } = self.0.take().expect("active recording");
+        let output = child
+            .wait_with_output()
+            .context("failed to wait for recorder process")?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let failure = || {
+            format!(
+                "recording failed (status: {}): {}",
+                output.status,
+                stderr.trim()
+            )
+        };
+        let reader = hound::WavReader::open(recording.path()).with_context(failure)?;
+        let spec = reader.spec();
+        if spec.channels != 1 || spec.sample_rate != SAMPLE_RATE {
+            bail!("{}; expected mono {SAMPLE_RATE} Hz audio", failure());
+        }
+        if (reader.duration() as usize) < MIN_SAMPLES {
+            bail!("{}; recording too short", failure());
+        }
+        if !output.status.success() {
+            tracing::warn!(
+                "pw-record exited with status {} but audio file is valid: {}",
+                output.status,
+                stderr.trim()
+            );
+        }
+        Ok(recording)
     }
 }
 
 impl Drop for RecordingSession {
     fn drop(&mut self) {
-        if let Some(mut recording) = self.0.take() {
-            // An abandoned recording is discarded, so no WAV finalization is needed.
-            let _ = recording.child.kill();
-            if let Err(err) = recording.child.wait() {
+        if let Some(active) = &mut self.0 {
+            let _ = active.child.kill();
+            if let Err(err) = active.child.wait() {
                 tracing::warn!("failed to reap abandoned recorder: {err}");
             }
         }
     }
 }
 
-fn finish_recording(child: Child, temp_path: TempPath) -> Result<RecordedAudio> {
-    let output = wait_for_exit(child)?;
-    if recording_file_ready(&temp_path)? {
-        log_non_success_if_valid(&output);
-        Ok(RecordedAudio(temp_path))
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        Err(anyhow!(
-            "recording failed (status: {}): {}",
-            output.status,
-            stderr.trim()
-        ))
-    }
+fn recording_directory(runtime: Option<&Path>) -> Option<PathBuf> {
+    runtime
+        .filter(|path| path.is_absolute())
+        .map(|path| path.join("vdora/recordings"))
 }
 
-fn signal_stop(child: &Child) {
-    let pid = Pid::from_raw(child.id() as i32);
-    if let Err(err) = kill(pid, Signal::SIGINT) {
-        tracing::warn!("failed to signal recorder process, continuing wait: {err}");
-    }
-}
-
-fn wait_for_exit(child: Child) -> Result<std::process::Output> {
-    child
-        .wait_with_output()
-        .context("failed to wait for recorder process")
-}
-
-fn log_non_success_if_valid(output: &std::process::Output) {
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        tracing::warn!(
-            "pw-record exited with status {} but audio file is valid: {}",
-            output.status,
-            stderr.trim()
-        );
-    }
+fn new_recording(runtime: Option<&Path>) -> Result<NamedTempFile> {
+    let mut builder = Builder::new();
+    builder.prefix("vdora-").suffix(".wav");
+    let recording = match recording_directory(runtime) {
+        Some(dir) => {
+            fs::create_dir_all(&dir)?;
+            builder.tempfile_in(dir)?
+        }
+        None => builder.tempfile()?,
+    };
+    recording.as_file().lock()?;
+    Ok(recording)
 }
 
 pub fn cleanup_stale_recordings(max_age: Duration) -> usize {
-    let now = SystemTime::now();
-    let mut removed = 0usize;
+    let runtime = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    cleanup_in(runtime.as_deref(), max_age)
+}
 
-    let entries = match fs::read_dir(env::temp_dir()) {
-        Ok(entries) => entries,
-        Err(err) => {
-            tracing::warn!("failed to read temp directory for cleanup: {err}");
-            return 0;
-        }
+fn cleanup_in(runtime: Option<&Path>, max_age: Duration) -> usize {
+    let Some(dir) = recording_directory(runtime) else {
+        return 0;
     };
-
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0;
     for entry in entries.flatten() {
         let path = entry.path();
-        if !is_vdora_recording_path(&path) {
+        if !entry.file_type().is_ok_and(|ty| ty.is_file())
+            || !entry.file_name().to_string_lossy().starts_with("vdora-")
+            || path.extension().is_none_or(|ext| ext != "wav")
+        {
             continue;
         }
-
-        let metadata = match entry.metadata() {
-            Ok(metadata) => metadata,
-            Err(err) => {
-                tracing::warn!(
-                    "failed to read metadata for potential stale recording {}: {err}",
-                    path.display()
-                );
-                continue;
-            }
+        let Ok(file) = fs::File::open(&path) else {
+            continue;
         };
-
-        let modified = match metadata.modified() {
-            Ok(modified) => modified,
-            Err(err) => {
-                tracing::warn!(
-                    "failed to read modified time for potential stale recording {}: {err}",
-                    path.display()
-                );
-                continue;
-            }
-        };
-
-        let age = match now.duration_since(modified) {
-            Ok(age) => age,
-            Err(_) => continue,
-        };
-
-        if age < max_age {
+        if file.try_lock().is_err() {
             continue;
         }
-
-        match fs::remove_file(&path) {
-            Ok(()) => removed += 1,
-            Err(err) => {
-                tracing::warn!("failed to remove stale recording {}: {err}", path.display());
+        let Ok(modified) = file.metadata().and_then(|m| m.modified()) else {
+            continue;
+        };
+        if modified.elapsed().is_ok_and(|age| age >= max_age) {
+            match fs::remove_file(&path) {
+                Ok(()) => removed += 1,
+                Err(err) => {
+                    tracing::warn!("failed to remove stale recording {}: {err}", path.display())
+                }
             }
         }
     }
-
     removed
-}
-
-fn is_vdora_recording_path(path: &std::path::Path) -> bool {
-    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
-        return false;
-    };
-    name.starts_with("vdora-") && name.ends_with(".wav")
-}
-
-fn recording_file_ready(path: &std::path::Path) -> Result<bool> {
-    let reader = hound::WavReader::open(path)
-        .with_context(|| format!("failed to open recording at {}", path.display()))?;
-    let spec = reader.spec();
-
-    Ok(spec.channels == 1
-        && spec.sample_rate == SAMPLE_RATE
-        && reader.duration() as usize >= MIN_SAMPLES)
-}
-
-fn locate_recorder_binary() -> Result<PathBuf> {
-    which::which("pw-record")
-        .context("pw-record not found. Install PipeWire tools (pipewire-audio-client-libraries).")
 }
 
 #[cfg(test)]
@@ -224,16 +162,12 @@ mod tests {
 
     #[test]
     fn abandoning_recording_reaps_recorder_and_removes_temporary_file() {
-        let temp_path = tempfile::NamedTempFile::new().unwrap().into_temp_path();
-        let output_path = temp_path.to_path_buf();
+        use nix::sys::wait::{WaitPidFlag, waitpid};
+        let recording = NamedTempFile::new().unwrap();
+        let output_path = recording.path().to_owned();
         let child = Command::new("sleep").arg("30").spawn().unwrap();
         let pid = Pid::from_raw(child.id() as i32);
-        let session = RecordingSession(Some(ActiveRecording { child, temp_path }));
-
-        drop(session);
-
-        // WNOHANG avoids hanging on a regression, and we still clean up the child.
-        use nix::sys::wait::{WaitPidFlag, waitpid};
+        drop(RecordingSession(Some(ActiveRecording { child, recording })));
         let status = waitpid(pid, Some(WaitPidFlag::WNOHANG));
         if matches!(status, Ok(nix::sys::wait::WaitStatus::StillAlive)) {
             kill(pid, Signal::SIGKILL).unwrap();
@@ -244,25 +178,42 @@ mod tests {
     }
 
     #[test]
-    fn matches_vdora_temp_recording_names() {
-        assert!(is_vdora_recording_path(std::path::Path::new(
-            "/tmp/vdora-abc.wav"
-        )));
-        assert!(is_vdora_recording_path(std::path::Path::new(
-            "vdora-123.wav"
-        )));
+    fn recorder_failure_preserves_the_device_error_even_without_a_wav_header() {
+        let child = Command::new("sh")
+            .args(["-c", "echo 'device unavailable' >&2; exit 1"])
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let session = RecordingSession(Some(ActiveRecording {
+            child,
+            recording: NamedTempFile::new().unwrap(),
+        }));
+        let err = session.finish().unwrap_err();
+        assert!(err.to_string().contains("device unavailable"), "{err:#}");
     }
 
     #[test]
-    fn ignores_non_vdora_temp_recordings() {
-        assert!(!is_vdora_recording_path(std::path::Path::new(
-            "/tmp/vdora-abc.mp3"
-        )));
-        assert!(!is_vdora_recording_path(std::path::Path::new(
-            "/tmp/other-abc.wav"
-        )));
-        assert!(!is_vdora_recording_path(std::path::Path::new(
-            "/tmp/vdora.wav"
-        )));
+    fn cleanup_removes_only_abandoned_recordings_in_the_private_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let user_audio = root.path().join("vdora-interview.wav");
+        fs::write(&user_audio, b"keep").unwrap();
+        let runtime = Some(root.path());
+        let live = new_recording(runtime).unwrap();
+        let dir = live.path().parent().unwrap();
+        let stale = new_recording(runtime)
+            .unwrap()
+            .into_temp_path()
+            .keep()
+            .unwrap();
+        let other = dir.join("other.wav");
+        fs::write(&other, []).unwrap();
+        let link = dir.join("vdora-symlink.wav");
+        std::os::unix::fs::symlink(&user_audio, &link).unwrap();
+        assert_eq!(cleanup_in(None, Duration::ZERO), 0);
+        assert_eq!(cleanup_in(runtime, Duration::from_secs(600)), 0);
+        assert_eq!(cleanup_in(runtime, Duration::ZERO), 1);
+        assert!(!stale.exists());
+        assert!(live.path().exists() && link.is_symlink() && other.exists());
+        assert_eq!(fs::read(user_audio).unwrap(), b"keep");
     }
 }

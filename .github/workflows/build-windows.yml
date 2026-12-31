@@ -43,7 +43,7 @@ jobs:
         run: |
           New-Item -Path dist\stage -ItemType Directory -Force | Out-Null
           Copy-Item target\x86_64-pc-windows-msvc\release\vdora.exe dist\stage\
-          Copy-Item WINDOWS.md dist\stage\README.md
+          Copy-Item README.md dist\stage\
           Copy-Item LICENSE dist\stage\
           Compress-Archive -Path dist\stage\* -DestinationPath dist\vdora-windows-x86_64.zip
 

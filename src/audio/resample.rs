@@ -1,7 +1,5 @@
 use super::SAMPLE_RATE;
 
-/// Streaming box resampler. Integer phase keeps fractional-rate devices (e.g.
-/// 44.1 kHz) sample-accurate even when CPAL delivers split buffers.
 pub(super) struct Resampler {
     input_rate: u32,
     remaining: u32,

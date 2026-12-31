@@ -30,7 +30,6 @@ fn select_socket(
     runtime_dir: Option<OsString>,
     fallback: &Path,
 ) -> Option<PathBuf> {
-    // Respect explicit user configuration, even if it is currently unavailable.
     if let Some(path) = explicit {
         return Some(path.into());
     }
@@ -58,7 +57,6 @@ fn trigger_with_command(
     if output.status.success() {
         Ok(())
     } else {
-        // Some distro builds print connection failures to stdout, not stderr.
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
         let diagnostics = [stderr.trim(), stdout.trim()]
@@ -76,11 +74,15 @@ fn trigger_with_command(
 }
 
 fn key_events(mode: PasteMode) -> &'static [&'static str] {
-    // Linux input keycodes: left Ctrl=29, left Shift=42, V=47.
-    // Release in reverse order so neither modifier remains pressed.
+    const CTRL_DOWN: &str = "29:1";
+    const CTRL_UP: &str = "29:0";
+    const SHIFT_DOWN: &str = "42:1";
+    const SHIFT_UP: &str = "42:0";
+    const V_DOWN: &str = "47:1";
+    const V_UP: &str = "47:0";
     match mode {
-        PasteMode::Standard => &["29:1", "47:1", "47:0", "29:0"],
-        PasteMode::Terminal => &["29:1", "42:1", "47:1", "47:0", "42:0", "29:0"],
+        PasteMode::Standard => &[CTRL_DOWN, V_DOWN, V_UP, CTRL_UP],
+        PasteMode::Terminal => &[CTRL_DOWN, SHIFT_DOWN, V_DOWN, V_UP, SHIFT_UP, CTRL_UP],
     }
 }
 

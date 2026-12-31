@@ -42,33 +42,20 @@ impl PasteMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum LogLevel {
+    #[default]
     Info,
     Debug,
 }
 
 impl LogLevel {
-    pub fn as_filter_directive(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Info => "info",
             Self::Debug => "debug",
         }
-    }
-
-    #[cfg(target_os = "linux")]
-    pub fn as_ui_label(self) -> &'static str {
-        match self {
-            Self::Info => "info",
-            Self::Debug => "debug",
-        }
-    }
-}
-
-impl Default for LogLevel {
-    fn default() -> Self {
-        Self::Info
     }
 }
 

@@ -65,7 +65,6 @@ impl Hardware {
     }
 
     fn estimate(&self, file: Option<&str>) -> (&'static str, String) {
-        // Conservative headroom estimates, not minimum requirements or measured latency.
         let (name, ram, vram, threads) = match file {
             Some(DEFAULT_MODEL_FILE) => ("Large V3 Turbo Q5", 8, 3, 8),
             Some("ggml-large-v3-turbo.bin") => ("Large V3 Turbo", 8, 4, 8),

@@ -99,7 +99,6 @@ def main(args):
     with tempfile.TemporaryDirectory(prefix="vdora-bench-") as scratch:
         root = Path(scratch)
         (root / "bin").mkdir()
-        # Use the same interpreter for all helpers, regardless of the caller's PATH.
         for name in ("pw-record", "notify-send", "wl-copy"):
             wrapper = root / "bin" / name
             wrapper.write_text(f"#!{sys.executable}\n"
@@ -124,13 +123,15 @@ def main(args):
                       f"[{min(stop):.1f}–{max(stop):.1f}]", flush=True)
             print(f"  matched {next(iter(transcripts))!r}", flush=True)
             if args.check:
-                # A deliberately stalled notification should not gate recorder launch.
                 if max(row[0] for row in results[1]) >= args.notify_delay * 1000:
                     raise AssertionError("recorder startup waited for notification")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog=(
+        "Measures recorder readiness and stop-to-clipboard latency. "
+        "Compares nonempty transcripts after a warmup per binary and fixture."
+    ))
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("model", type=Path)

@@ -54,7 +54,6 @@ impl Capture {
 
     pub fn finish(self) -> Result<Vec<f32>> {
         let Self { stream, data } = self;
-        // Dropping the stream stops capture before we take the samples.
         drop(stream);
         let mut data = data
             .lock()

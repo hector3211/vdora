@@ -31,8 +31,6 @@ fn set_with_wl_copy(text: &str) -> Result<()> {
         return Err(anyhow!("not running on Wayland"));
     }
 
-    // Without --foreground the launcher exits after setting the selection.
-    // A running launcher isn't a successful copy; auto-paste must wait for it.
     run_clipboard_helper(
         Command::new("wl-copy").args(["--type", "text/plain;charset=utf-8"]),
         "wl-copy",
@@ -65,7 +63,6 @@ fn run_clipboard_helper(command: &mut Command, name: &str, text: &str) -> Result
                 .write_all(text.as_bytes())
                 .with_context(|| format!("failed to write clipboard text to {name}"))
         });
-    // Reap the launcher even when writing fails.
     let status = child
         .wait()
         .with_context(|| format!("failed to wait for {name}"))?;

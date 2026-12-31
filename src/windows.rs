@@ -71,7 +71,6 @@ pub fn run() -> Result<()> {
             if let Err(err) = finish(capture, &mut whisper, config.language.as_deref()) {
                 eprintln!("Vdora: {err:#}");
             }
-            // Do not treat keys pressed during inference as requests to record later.
             if discard_pending_input() {
                 return Ok(());
             }
@@ -109,7 +108,6 @@ fn discard_pending_input() -> bool {
     for kind in [WM_HOTKEY, WM_TIMER] {
         // SAFETY: message is writable and the filters select this thread's queued messages.
         while unsafe { PeekMessageW(&mut message, null_mut(), kind, kind, PM_REMOVE) } != 0 {
-            // Windows can return WM_QUIT even when the range filters it out.
             if message.message == WM_QUIT {
                 return true;
             }

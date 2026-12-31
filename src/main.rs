@@ -62,7 +62,7 @@ fn main() -> Result<()> {
 }
 
 fn init_tracing(config: &AppConfig) {
-    let fallback_level = config.log_level.as_filter_directive();
+    let fallback_level = config.log_level.as_str();
     let env_filter = match std::env::var("RUST_LOG") {
         Ok(filter) => EnvFilter::new(filter),
         Err(_) => EnvFilter::new(fallback_level),

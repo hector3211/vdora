@@ -14,7 +14,7 @@ use nix::{
 };
 
 use crate::{
-    audio::recorder::Recorder,
+    audio::recorder::RecordingSession,
     config::AppConfig,
     insert::{clipboard, paste},
     stt::{model::ensure_model, whisper::WhisperService},
@@ -57,8 +57,7 @@ pub fn parse_args() -> Result<Mode> {
         match arg.as_str() {
             "--oneshot" | "voice" => oneshot = true,
             "--duration" | "-d" => {
-                // Keep accepting existing desktop shortcuts, but recording now
-                // continues until the shortcut is toggled again.
+                // Legacy shortcuts pass a duration; only a second invocation stops recording.
                 let value = args
                     .next()
                     .ok_or_else(|| anyhow!("{arg} requires a value in seconds"))?;
@@ -100,28 +99,25 @@ pub fn run(options: Options, config: AppConfig) -> Result<()> {
 
     ensure_model(&config.model_path)?;
 
-    let session = Recorder::new().start()?;
-    if let Err(err) = write_state(
+    let session = RecordingSession::start()?;
+    write_state(
         &paths,
         &State {
             parent_pid: Some(current_pid),
             recorder_pid: Some(session.recorder_pid()),
             phase: Some("recording".to_string()),
         },
-    ) {
-        let _ = session.stop();
-        return Err(err.context("failed to publish recorder state"));
-    }
+    )
+    .context("failed to publish recorder state")?;
 
     eprintln!("Recording. Run vdora --oneshot again to stop.");
     let notifier = Notifier::new(&paths, notifications);
     notifier.send("Recording. Press shortcut again to stop.");
 
-    // Model loading is hidden behind recording time instead of delaying the stop action.
     let mut service = match WhisperService::load(config.model_path.clone()) {
         Ok(service) => service,
         Err(err) => {
-            let _ = session.stop();
+            drop(session);
             notifier.send("Unable to load Whisper model.");
             return Err(err);
         }
@@ -198,7 +194,6 @@ fn handle_existing_run_or_exit(paths: &Paths, notifications: bool, current_pid: 
             if state.phase.as_deref() == Some("recording") {
                 if let Some(recorder_pid) = state.recorder_pid {
                     if kill(Pid::from_raw(recorder_pid as i32), Signal::SIGINT).is_ok() {
-                        // The recording process owns the transcription notification.
                         eprintln!("Stopped recording. Transcription will start now.");
                         std::process::exit(0);
                     }
@@ -287,8 +282,6 @@ fn cleanup_state(paths: &Paths, current_pid: u32) -> Result<()> {
     }
 }
 
-// Clear the active-run marker on every exit path, including recording,
-// transcription, download, and clipboard failures.
 struct StateCleanup<'a> {
     paths: &'a Paths,
     current_pid: u32,
@@ -302,8 +295,6 @@ impl Drop for StateCleanup<'_> {
     }
 }
 
-// Serialize notifications so the same run can replace them in order, without
-// waiting for the desktop notification service before capture or inference.
 struct Notifier(Option<(mpsc::Sender<&'static str>, JoinHandle<()>)>);
 
 impl Notifier {

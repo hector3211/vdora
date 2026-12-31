@@ -12,6 +12,9 @@ jobs:
 
   build-linux:
     runs-on: ubuntu-latest
+    env:
+      GGML_NATIVE: "OFF"
+      GGML_AVX512: "OFF"
     permissions:
       contents: read
 
@@ -27,6 +30,8 @@ jobs:
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-portable-avx2
 
       - name: Build release binary
         run: cargo build --release --locked

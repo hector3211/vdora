@@ -138,7 +138,7 @@ pub fn diagnostics_bundle(
         format!("autopaste_enabled: {}", config.autopaste),
         format!("paste_shortcut: {}", config.paste_mode.shortcut_label()),
         format!("hotkey: {}", config.hotkey),
-        format!("log_level: {}", config.log_level.as_ui_label()),
+        format!("log_level: {}", config.log_level.as_str()),
         format!("pw_record_available: {}", health.pw_record_available),
         format!(
             "wl_copy_available: {}",
