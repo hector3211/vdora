@@ -63,16 +63,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Use the release tag description, falling back to its commit title
+      - name: Read the release description from the remote tag
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           notes="$RUNNER_TEMP/release-notes.txt"
-          git for-each-ref --format='%(if:equals=tag)%(objecttype)%(then)%(contents:subject)%0a%0a%(contents:body)%(end)' "$GITHUB_REF" > "$notes"
-          if ! grep -q '[^[:space:]]' "$notes"; then
-            git log -1 --format=%s HEAD > "$notes"
+          repo="repos/$GITHUB_REPOSITORY"
+          tag=$(gh api "$repo/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')
+          if [ -n "$tag" ]; then
+            gh api "$repo/git/tags/$tag" --jq .message > "$notes"
+          fi
+          if ! test -s "$notes" || ! grep -q '[^[:space:]]' "$notes"; then
+            gh api "$repo/commits/$GITHUB_SHA" --jq '.commit.message | split("\n")[0]' > "$notes"
           fi
           grep -q '[^[:space:]]' "$notes"
       - uses: actions/download-artifact@v4
