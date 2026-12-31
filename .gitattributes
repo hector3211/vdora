@@ -1,0 +1,3 @@
+.githooks/* text eol=lf
+scripts/lint text eol=lf
+scripts/pr text eol=lf

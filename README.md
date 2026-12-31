@@ -22,7 +22,7 @@ Have them dictate a short sentence, wait for **Transcript copied**, and paste in
 
 - Rust 1.92+, CMake, LLVM/libclang, C++ toolchain. Linux also needs GTK4 and libadwaita headers. Windows: x64 Developer PowerShell, MSVC, Windows SDK, `$env:CXXFLAGS = '/EHsc'`.
 - `cargo build --release --locked` builds for CPU. Linux: add `--features vulkan` with Vulkan headers, loader and `glslc`, or `--features cuda` with the CUDA toolkit.
-- Check with `cargo fmt --all -- --check`, `cargo test --locked`, `python3 scripts/check_comments.py`, and `cargo audit --deny warnings`.
+- Once per clone: `git config --local core.hooksPath .githooks`. Before each push, Git runs `scripts/lint` (rustfmt, Python 3 comment check, Cargo check) and `cargo test --locked --all-targets`. Run `scripts/pr --fill` for the same checks before `gh pr create`. Use Git Bash on Windows.
 - Linux latency: `python3 scripts/bench_oneshot.py BASELINE CANDIDATE MODEL FILE.wav --check` compares real inference using a 16 kHz mono WAV and simulated desktop helpers.
 
 [MIT license](LICENSE)

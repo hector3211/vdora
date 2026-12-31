@@ -17,9 +17,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check comment budget
-        run: python3 scripts/check_comments.py
-
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
