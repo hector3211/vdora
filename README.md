@@ -37,7 +37,8 @@ Extract `vdora-windows-x86_64.zip` and run `vdora.exe`. Keep the terminal open a
 Download the latest release from [github.com/hector3211/vdora/releases](https://github.com/hector3211/vdora/releases):
 
 - `.deb` package for Debian/Ubuntu and derivatives
-- `.tar.gz` archive with a prebuilt binary for other distributions
+- `vdora-linux-x86_64.tar.gz` for CPU transcription
+- `vdora-linux-x86_64-vulkan.tar.gz` for GPU transcription with a Vulkan 1.2+ driver and loader
 
 ### Build from source
 
@@ -47,6 +48,8 @@ Requires Rust 1.92 or newer and native build dependencies. See [Build dependenci
 git clone https://github.com/hector3211/vdora.git
 cd vdora
 cargo build --release
+# Optional GPU build with Vulkan headers, loader and glslc installed:
+cargo build --release --locked --features vulkan
 ```
 
 ## Setup
@@ -56,10 +59,14 @@ cargo build --release
 Vdora needs a Whisper model. By default it expects:
 
 ```text
-~/.local/share/vdora/models/ggml-base.en.bin
+~/.local/share/vdora/models/ggml-large-v3-turbo.bin
 ```
 
-In one-shot mode, Vdora downloads a missing `ggml-base.en.bin` automatically on first use. For GUI mode, install a model first. English-only models always transcribe in English. To dictate in another language, use a multilingual model and either select a language or leave it blank for automatic detection. You can also place your own model there:
+New installs default to multilingual **Whisper Large V3 Turbo** (1.62 GB), regardless of hardware. Existing model paths are preserved. In the GUI, open **Settings → Whisper Large V3 Turbo** to download or select Turbo, then save. One-shot mode downloads the missing default on first use. The download comes from Hugging Face; dictation runs locally without an API key or paid service. Leave the language blank for automatic detection with multilingual models.
+
+**Hardware fit** estimates suitability from the model filename, system RAM, CPU threads and, in Vulkan or CUDA builds, the first NVIDIA GPU's VRAM when `nvidia-smi` is available. It does not measure latency, verify active GPU use or change your selection. Standard builds use CPU. With the CUDA toolkit installed, build NVIDIA support with `cargo build --release --locked --features cuda`.
+
+For a smaller English-only model, copy the file and set its path in Settings:
 
 ```bash
 mkdir -p ~/.local/share/vdora/models
@@ -180,7 +187,7 @@ sudo dnf install ydotool
 
 ## Tips
 
-- The default model (`ggml-base.en`) balances speed and accuracy well. Larger models are more accurate but slower.
+- Turbo can be slow on CPU. Try `ggml-base.en.bin` for lower memory use and faster English dictation.
 - Vdora preloads and reuses the model and inference state in GUI mode, and loads them while recording in one-shot mode, to avoid repeated allocation after you stop speaking. Keeping the GUI open therefore uses additional memory roughly proportional to the selected model size. Each recording is decoded without carrying over previous dictation context.
 - On Wayland, `wl-copy` is used automatically when available for better clipboard reliability.
 - If auto-paste does not work, the transcript is still on your clipboard — just press `Ctrl+V`.

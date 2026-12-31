@@ -23,7 +23,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install system build dependencies
-        run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev libgtk-4-dev libadwaita-1-dev clang cmake libclang-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev libgtk-4-dev libadwaita-1-dev clang cmake libclang-dev pkg-config libvulkan-dev glslc
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -39,6 +39,11 @@ jobs:
 
       - name: Build .deb package
         run: cargo deb --no-build --output dist/vdora-linux-amd64.deb
+
+      - name: Build optional Vulkan archive
+        run: |
+          cargo build --release --locked --features vulkan
+          tar -C target/release -czf "$PWD/dist/vdora-linux-x86_64-vulkan.tar.gz" vdora
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
@@ -63,5 +68,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             dist/vdora-linux-x86_64.tar.gz
+            dist/vdora-linux-x86_64-vulkan.tar.gz
             dist/vdora-linux-amd64.deb
             dist/vdora-windows-x86_64.zip

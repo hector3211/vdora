@@ -5,7 +5,7 @@ Vdora runs from a terminal and transcribes locally. This build does not include 
 ## Run the portable build
 
 1. Download `vdora-windows-x86_64.zip` from [GitHub Releases](https://github.com/hector3211/vdora/releases) and extract it. If Windows reports a missing `VCRUNTIME` or `MSVCP` DLL, install the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-2. Open PowerShell in the extracted folder and run `.\vdora.exe`. The first run downloads the default English Whisper model (about 148 MB). Once the model is on disk, dictation works offline.
+2. Open PowerShell in the extracted folder and run `.\vdora.exe`. The first run downloads the default multilingual Whisper Large V3 Turbo model (about 1.62 GB). Once the model is on disk, dictation works offline.
 3. Leave Vdora running. From another app, press **Ctrl+Alt+Space** to start recording, then press it again to stop. Vdora stops automatically after two minutes. Wait for **Transcript copied**, then press **Ctrl+V** in your app.
 4. To quit, return to PowerShell and press **Ctrl+C**.
 

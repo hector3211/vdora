@@ -6,9 +6,8 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 
-pub const DEFAULT_MODEL_FILE: &str = "ggml-base.en.bin";
-const DEFAULT_MODEL_URL: &str =
-    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin";
+pub const DEFAULT_MODEL_FILE: &str = "ggml-large-v3-turbo.bin";
+const LEGACY_MODEL_FILE: &str = "ggml-base.en.bin";
 
 pub fn validate_model_path(path: &Path) -> Result<()> {
     validate_metadata(path, fs::metadata(path))
@@ -39,15 +38,20 @@ pub fn ensure_model(path: &Path) -> Result<()> {
         Err(err) if err.kind() == ErrorKind::NotFound => {}
         metadata => return validate_metadata(path, metadata),
     }
-    if path.file_name().and_then(|name| name.to_str()) != Some(DEFAULT_MODEL_FILE) {
+    let file = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    if !matches!(file, DEFAULT_MODEL_FILE | LEGACY_MODEL_FILE) {
         bail!(
-            "missing model file at {}. Only the default model is auto-downloaded.",
+            "missing model file at {}. Only Turbo and Base.en are auto-downloaded.",
             path.display()
         );
     }
 
     eprintln!("Downloading default Whisper model to {}", path.display());
-    let response = ureq::get(DEFAULT_MODEL_URL)
+    let url = format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{file}");
+    let response = ureq::get(&url)
         .call()
         .context("failed to download default Whisper model")?;
     save_download(path, response.into_body().into_reader())

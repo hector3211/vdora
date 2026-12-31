@@ -1,6 +1,6 @@
 [package]
 name = "vdora"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.92"
 description = "Voice-to-paste app with local Whisper transcription"
@@ -15,6 +15,10 @@ priority = "optional"
 assets = [
   ["target/release/vdora", "usr/bin/", "755"],
 ]
+
+[features]
+cuda = ["whisper-rs/cuda"]
+vulkan = ["whisper-rs/vulkan"]
 
 [dependencies]
 anyhow = "1.0"
