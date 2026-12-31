@@ -1,3 +1,5 @@
+mod model_fit;
+
 use std::{
     cell::RefCell,
     path::PathBuf,
@@ -118,8 +120,11 @@ pub fn build_ui(app: &adw::Application) {
         .add_titled(&recorder_scroll, Some("recorder"), "Recorder")
         .set_icon_name(Some("audio-input-microphone-symbolic"));
 
-    let (settings_page, settings_widgets) =
-        build_settings_page(&config.borrow(), autopaste_available);
+    let (settings_page, settings_widgets) = build_settings_page(
+        &config.borrow(),
+        autopaste_available,
+        &recorder_widgets.model_status_label,
+    );
     stack
         .add_titled(&settings_page, Some("settings"), "Settings")
         .set_icon_name(Some("preferences-system-symbolic"));
@@ -1079,6 +1084,7 @@ fn build_recorder_page(
 fn build_settings_page(
     config: &AppConfig,
     autopaste_available: bool,
+    model_status: &gtk::Label,
 ) -> (adw::PreferencesPage, SettingsWidgets) {
     let settings_page = adw::PreferencesPage::new();
 
@@ -1114,6 +1120,54 @@ fn build_settings_page(
         .text(config.model_path.display().to_string())
         .build();
     settings_general_group.add(&model_entry);
+    model_fit::attach(&settings_general_group, &model_entry);
+    let turbo = AppConfig::default().model_path;
+    let install = gtk::Button::with_label(if turbo.is_file() {
+        "Use Turbo"
+    } else {
+        "Download · 547 MB"
+    });
+    install.set_valign(gtk::Align::Center);
+    let default_row = adw::ActionRow::builder()
+        .title("Whisper Large V3 Turbo Q5 · Default")
+        .subtitle("Multilingual · Transcribes offline on this device.")
+        .use_markup(false)
+        .build();
+    default_row.add_suffix(&install);
+    settings_general_group.add(&default_row);
+    let entry = model_entry.clone();
+    let model_status = model_status.clone();
+    let row = default_row.downgrade();
+    install.connect_clicked(move |button| {
+        let Some(row) = row.upgrade() else { return };
+        let button = button.clone();
+        let path = turbo.clone();
+        let entry = entry.clone();
+        let previous = entry.text();
+        let status = model_status.clone();
+        button.set_sensitive(false);
+        row.set_subtitle("Preparing local model…");
+        glib::spawn_future_local(async move {
+            let target = path.clone();
+            let result = gio::spawn_blocking(move || crate::stt::model::ensure_model(&target))
+                .await
+                .unwrap_or_else(|_| Err(anyhow!("Download interrupted")));
+            button.set_sensitive(true);
+            match result {
+                Ok(()) => {
+                    button.set_label("Use Turbo");
+                    if entry.text() == previous {
+                        entry.set_text(&path.to_string_lossy());
+                    }
+                    if AppConfig::load_or_default().model_path == path {
+                        status.set_label(format_model_status(true));
+                    }
+                    row.set_subtitle("Installed locally. Save settings to apply model changes.");
+                }
+                Err(err) => row.set_subtitle(&format!("{err:#}")),
+            }
+        });
+    });
 
     let language_entry = adw::EntryRow::builder()
         .title("Language (blank to detect automatically)")
@@ -1349,7 +1403,7 @@ fn format_model_status(is_ready: bool) -> &'static str {
     if is_ready {
         "Model status: ready"
     } else {
-        "Model status: missing file (open Settings to fix model path)"
+        "Model missing · Open Settings to download Turbo Q5 or select a local file."
     }
 }
 

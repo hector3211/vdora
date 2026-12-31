@@ -71,7 +71,7 @@ impl ksni::Tray for VdoraTray {
         }
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _token: Option<String>) {
         let _ = self.sender.unbounded_send(TrayEvent::ShowWindow);
     }
 
@@ -79,7 +79,7 @@ impl ksni::Tray for VdoraTray {
         vec![
             StandardItem {
                 label: MENU_SHOW_WINDOW.into(),
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _| {
                     let _ = tray.sender.unbounded_send(TrayEvent::ShowWindow);
                 }),
                 ..Default::default()
@@ -87,7 +87,7 @@ impl ksni::Tray for VdoraTray {
             .into(),
             StandardItem {
                 label: MENU_HIDE_WINDOW.into(),
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _| {
                     let _ = tray.sender.unbounded_send(TrayEvent::HideWindow);
                 }),
                 ..Default::default()
@@ -95,7 +95,7 @@ impl ksni::Tray for VdoraTray {
             .into(),
             StandardItem {
                 label: MENU_QUIT.into(),
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _| {
                     let _ = tray.sender.unbounded_send(TrayEvent::Quit);
                 }),
                 ..Default::default()
